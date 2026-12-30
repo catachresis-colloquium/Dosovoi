@@ -2,8 +2,8 @@
 
 # Evidence boundary
 
-No external evidence review or human-subject study was conducted for version
-0.1.0. This document therefore distinguishes tested implementation facts from
+No external evidence review, cultural consultation or human-subject study was
+conducted for version 0.5.0 private preview. This document therefore distinguishes tested implementation facts from
 questions and rejected claims. It contains no manufactured citations.
 
 ## 1. Implemented behaviour
@@ -20,8 +20,11 @@ questions and rejected claims. It contains no manufactured citations.
   safety assessment was performed. Supplied warnings name their source.
 - High-risk views suppress mascot art while retaining descriptive status text.
 - `NO_COLOR`, ASCII, plain-text, care, and immediate one-shot exit paths exist.
+- Figure packs are data with consent tiers scoped per surface; generators
+  refuse ungranted scopes in tests, and balance caps are enforced in tests.
 - The code has no dependencies and implements no network, model inference,
-  telemetry, arbitrary command execution, animation, or terminal observation.
+  telemetry, arbitrary command execution, or terminal observation. Terminal
+  rendering is static; generated previews carry slow motion with rest poses.
 
 These statements describe reviewed code and passing tests, not an audit or
 formal proof. They do not establish how people will perceive or use the tool.
