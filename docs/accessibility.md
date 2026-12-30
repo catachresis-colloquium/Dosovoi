@@ -2,8 +2,11 @@
 
 # Accessibility and disengagement
 
-Version 0.1.0 is static. Motion is always off even if the reserved configuration
-field is enabled. There is no loop to quit: each command prints once and exits.
+The terminal is static. Motion is always off there even if the reserved
+configuration field is enabled. Generated sticker and desktop previews carry
+slow signature motion with a rest pose, a reduced-motion still, pause-all on
+the desktop page, and `prefers-reduced-motion` honoured. There is no loop to
+quit in the terminal: each command prints once and exits.
 `dosovoi disable` locally suppresses mascot output, and normal shell interruption
 remains available.
 
@@ -27,7 +30,10 @@ No testing with screen-reader users, low-vision users, neurodivergent users, or
 people with motion sensitivity has occurred. Terminal/reader combinations may
 announce punctuation-heavy art poorly; plain mode is the current fallback, not
 proof of accessibility. ANSI colour detection is manual except for `NO_COLOR`.
-The prototype has no localisation, width adaptation, or formal WCAG assessment.
+Figure packs carry own-language, broader-regional and British English lines
+with translations flagged careful and unreviewed; there is no width adaptation
+or formal WCAG assessment, and no localisation claim beyond those flagged
+lines.
 
 Evaluation must measure time to disable and leave, warning comprehension without
 art/colour, reading order, interruption cost, distraction, and whether Care

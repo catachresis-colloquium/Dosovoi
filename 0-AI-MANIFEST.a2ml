@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: MPL-2.0
 [metadata]
-version = "0.1.0"
-last-updated = "2026-08-18"
+version = "0.5.0"
+last-updated = "2026-12-30"
 
 [project]
 name = "dosovoi"
 purpose = "Deterministic, non-agentic terminal mascots for human-factors experiments"
 
 [evidence]
-status = "prototype"
+status = "private-preview"
 claims = [
   "Mascot rendering and transitions are deterministic and locally testable.",
   "No model inference, network access, telemetry, or autonomous tool use is implemented.",

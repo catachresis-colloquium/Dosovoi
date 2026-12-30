@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-use crate::{Mascot, Mode, RenderStyle};
+use crate::{LanguageChoice, Mascot, Mode, RenderStyle};
 use std::{fmt, str::FromStr};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,6 +18,9 @@ pub struct Config {
     pub motion: bool,
     pub default_mode: Mode,
     pub care: CarePreferences,
+    /// Figure pack id for preview, or `None` for the prototype mascots.
+    pub figure: Option<String>,
+    pub language: LanguageChoice,
 }
 
 impl Default for Config {
@@ -33,6 +36,8 @@ impl Default for Config {
                 plain_text: false,
                 disable_color: true,
             },
+            figure: None,
+            language: LanguageChoice::default(),
         }
     }
 }
@@ -92,6 +97,9 @@ impl Config {
                 "care_disable_color" => {
                     config.care.disable_color = parse_bool(value, line_number)?;
                 }
+                "figure" if value == "none" => config.figure = None,
+                "figure" => config.figure = Some(value.to_owned()),
+                "language" => config.language = parse_value(value, line_number)?,
                 _ => {
                     return Err(ConfigError::at(line_number, format!("unknown key {key:?}")));
                 }
@@ -110,7 +118,9 @@ color = false\n\
 motion = false\n\
 default_mode = serenity\n\
 care_plain_text = false\n\
-care_disable_color = true\n"
+care_disable_color = true\n\
+figure = none\n\
+language = local+regional\n"
     }
 }
 

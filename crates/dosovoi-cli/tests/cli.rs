@@ -162,3 +162,71 @@ fn disabling_is_immediate_but_does_not_erase_active_warning() {
     assert!(!text.to_ascii_lowercase().contains("come back"));
     fs::remove_dir_all(directory).expect("remove isolated test sandbox");
 }
+
+#[test]
+fn figure_preview_shows_layers_review_flag_and_boundary() {
+    let (_directory, config) = sandbox();
+    let preview = run(
+        &config,
+        &["preview", "--figure", "hejkal", "--mode", "vigilance"],
+    );
+    assert!(preview.status.success());
+    let text = stdout(&preview);
+    assert!(text.contains("Slyšel jsem to. Neodpovídám za tebe."));
+    assert!(text.contains("Počul som to."));
+    assert!(text.contains("No safety assessment was provided."));
+    assert!(text.contains("review pending"));
+    assert!(text.contains("Translations: careful, unreviewed"));
+
+    let figures = run(&config, &["figures"]);
+    assert!(figures.status.success());
+    assert!(stdout(&figures).contains("Caps hold."));
+}
+
+#[test]
+fn stickers_write_green_and_refuse_amber_and_threshold() {
+    let (directory, config) = sandbox();
+    let out = directory.join("stickers");
+    let output = run(&config, &["stickers", "--out", out.to_str().unwrap()]);
+    assert!(output.status.success());
+    let text = stdout(&output);
+    assert!(text.contains("written funicular-twins-serenity.svg"));
+    assert!(text.contains("refused hejkal-serenity"));
+    assert!(text.contains("refused rusalka-threshold-serenity"));
+    assert!(out.join("empty-chair-care.svg").exists());
+    assert!(out.join("high-risk-plain.svg").exists());
+    assert!(!out.join("hejkal-serenity.svg").exists());
+}
+
+#[test]
+fn desktop_preview_is_local_and_refuses_ungranted_figure() {
+    let (directory, config) = sandbox();
+    let page = directory.join("desktop.html");
+    let output = run(
+        &config,
+        &[
+            "desktop",
+            "--figure",
+            "zizek-proposal",
+            "--out",
+            page.to_str().unwrap(),
+        ],
+    );
+    assert!(output.status.success());
+    let html = fs::read_to_string(&page).unwrap();
+    assert!(html.contains("never initiates"));
+    assert!(html.contains("No safety assessment was provided."));
+    assert!(!html.contains("https://"));
+
+    let refused = run(
+        &config,
+        &[
+            "desktop",
+            "--figure",
+            "hejkal",
+            "--out",
+            directory.join("no.html").to_str().unwrap(),
+        ],
+    );
+    assert!(!refused.status.success());
+}

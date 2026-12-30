@@ -14,10 +14,20 @@ of Slavic belief, and its prototype creature choices await cultural review.
 
 ## Status
 
-Version 0.1.0 is a working vertical-slice prototype. It provides three static
-mascots, five presentation modes, an explicit and separately typed risk signal,
-care on/off, immediate disabling, ASCII/Unicode/plain rendering, local
-configuration and state, and automated invariant and CLI tests.
+Version 0.5.0 is a private preview for reviewers, gathering the 0.2 to 0.5
+gates into one reviewable whole. It is not a deployment and not a public
+release. It keeps the 0.1.0 vertical slice (three static mascots, five
+presentation modes, an explicit and separately typed risk signal, care
+on/off, immediate disabling, ASCII/Unicode/plain rendering, local
+configuration and state) and adds figure packs as data with consent tiers
+scoped per surface, an own-language / broader-regional / British English
+chooser, a sticker generator that refuses unreviewed scopes, a desktop
+preview page that never initiates, and a documented embed boundary. Gate
+status and reviewer questions are in
+[`docs/private-preview.md`](docs/private-preview.md); the public consent
+ledger is [`docs/consent-ledger.md`](docs/consent-ledger.md). No cultural
+consultation has happened yet, and amber figures are preview-only until
+named reviewers clear a scope.
 
 Every unsupplied-risk view states that no signal or safety assessment was
 provided. Caution and high-risk views name explicit user input as their source
@@ -47,6 +57,12 @@ cargo run -p dosovoi-cli -- signal caution --reason "Review generated command be
 cargo run -p dosovoi-cli -- status
 cargo run -p dosovoi-cli -- signal clear
 cargo run -p dosovoi-cli -- disable
+cargo run -p dosovoi-cli -- figures
+cargo run -p dosovoi-cli -- preview --figure hejkal --mode vigilance
+cargo run -p dosovoi-cli -- preview --figure permonik --lang local
+cargo run -p dosovoi-cli -- stickers --out /tmp/dosovoi-stickers
+cargo run -p dosovoi-cli -- desktop --figure zizek-proposal --out /tmp/dosovoi-desktop.html
+cargo run -p dosovoi-core --example gate_demo
 ```
 
 Every invocation renders once and exits. `disable` suppresses the mascot
@@ -68,10 +84,14 @@ over configuration. `--plain` emits descriptive status without mascot art;
 
 ## Architectural boundary
 
-`dosovoi-core` owns typed deterministic state and renderer-neutral views.
-`dosovoi-cli` parses explicit arguments, reads small local files, and renders
-text. Risk and mascot presentation are separate subsystems; see
-[`docs/adr/0001-separate-risk-and-mascot.md`](docs/adr/0001-separate-risk-and-mascot.md).
+`dosovoi-core` owns typed deterministic state, figure packs, consent
+checks and renderer-neutral views. `dosovoi-cli` parses explicit
+arguments, reads small local files, and renders text. Risk and mascot
+presentation are separate subsystems; see
+[`docs/adr/0001-separate-risk-and-mascot.md`](docs/adr/0001-separate-risk-and-mascot.md)
+and
+[`docs/adr/0002-figure-packs-and-consent.md`](docs/adr/0002-figure-packs-and-consent.md).
+Embedders start at [`docs/embed.md`](docs/embed.md).
 There is an event boundary suitable for a future adapter, but no Wokelang or AI
 integration is claimed or implemented.
 
