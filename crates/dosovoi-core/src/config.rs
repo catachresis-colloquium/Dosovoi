@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use crate::{LanguageChoice, Mascot, Mode, RenderStyle};
-use std::{fmt, str::FromStr};
+use std::{collections::BTreeSet, fmt, str::FromStr};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CarePreferences {
@@ -75,6 +75,7 @@ impl Config {
     /// unknown, or a value is invalid for its field.
     pub fn parse(input: &str) -> Result<Self, ConfigError> {
         let mut config = Self::default();
+        let mut seen = BTreeSet::new();
         for (index, raw_line) in input.lines().enumerate() {
             let line_number = index + 1;
             let line = raw_line.trim();
@@ -86,6 +87,12 @@ impl Config {
                 .ok_or_else(|| ConfigError::at(line_number, "expected key = value"))?;
             let key = key.trim();
             let value = value.trim();
+            if !seen.insert(key.to_owned()) {
+                return Err(ConfigError::at(
+                    line_number,
+                    format!("duplicate key {key:?}"),
+                ));
+            }
             match key {
                 "enabled" => config.enabled = parse_bool(value, line_number)?,
                 "mascot" => config.mascot = parse_value(value, line_number)?,
@@ -98,6 +105,12 @@ impl Config {
                     config.care.disable_color = parse_bool(value, line_number)?;
                 }
                 "figure" if value == "none" => config.figure = None,
+                "figure" if value.is_empty() => {
+                    return Err(ConfigError::at(
+                        line_number,
+                        "figure requires a pack id or none",
+                    ));
+                }
                 "figure" => config.figure = Some(value.to_owned()),
                 "language" => config.language = parse_value(value, line_number)?,
                 _ => {

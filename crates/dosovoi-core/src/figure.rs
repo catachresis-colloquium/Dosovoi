@@ -180,8 +180,9 @@ impl FigurePack {
     ///
     /// # Errors
     ///
-    /// Returns [`ParseValueError`] for a malformed line, an unknown key, an
-    /// unknown tier or state, or a missing id, name or boundary line. The
+    /// Returns [`ParseValueError`] for a malformed line, an unknown or
+    /// duplicate key, an unknown tier or state, or a missing id, name or
+    /// boundary line. The
     /// boundary line is required in British English for every pack: a pack
     /// without it does not ship.
     pub fn parse(input: &str) -> Result<Self, ParseValueError> {
@@ -199,7 +200,11 @@ impl FigurePack {
             if !known_key(&key) {
                 return Err(ParseValueError::new("figure pack key", key));
             }
-            fields.insert(key, value);
+            // A duplicated key must not silently override the tier,
+            // reviewers, or consent scopes recorded above it.
+            if fields.insert(key.clone(), value).is_some() {
+                return Err(ParseValueError::new("figure pack duplicate key", key));
+            }
         }
         let take = |fields: &mut BTreeMap<String, String>, key: &str| {
             fields.remove(key).unwrap_or_default()

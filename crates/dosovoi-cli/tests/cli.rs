@@ -230,3 +230,275 @@ fn desktop_preview_is_local_and_refuses_ungranted_figure() {
     );
     assert!(!refused.status.success());
 }
+
+#[test]
+fn option_only_commands_reject_unknown_and_duplicate_flags() {
+    let (directory, config) = sandbox();
+    let out = directory.join("stickers");
+    let unknown = run(
+        &config,
+        &["stickers", "--out", out.to_str().unwrap(), "--bogus", "x"],
+    );
+    assert!(!unknown.status.success());
+    assert!(!out.exists(), "unknown flag must fail before writing");
+
+    let duplicate = run(
+        &config,
+        &[
+            "desktop",
+            "--figure",
+            "funicular-twins",
+            "--figure",
+            "empty-chair",
+            "--out",
+            directory.join("desktop.html").to_str().unwrap(),
+        ],
+    );
+    assert!(!duplicate.status.success());
+    fs::remove_dir_all(directory).expect("remove isolated test sandbox");
+}
+
+fn run_in(directory: &PathBuf, config: &PathBuf, args: &[&str]) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_dosovoi"));
+    command
+        .current_dir(directory)
+        .arg("--config")
+        .arg(config)
+        .args(args);
+    command.output().expect("run dosovoi")
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8(output.stderr.clone()).expect("UTF-8 error")
+}
+
+#[test]
+fn malformed_cli_arguments_fail_closed_without_writing_state() {
+    let (directory, config) = sandbox();
+    let state = directory.join("config.state");
+    // Each of these is malformed and must fail rather than silently
+    // pick a care, risk, figure, language, or output scope.
+    let malformed: &[&[&str]] = &[
+        // Duplicate or conflicting preview options.
+        &["preview", "--pet", "bunny", "--pet", "puff"],
+        &["preview", "--mode", "serenity", "--mode", "care"],
+        &["preview", "--figure", "hejkal", "--figure", "empty-chair"],
+        &["preview", "--lang", "local", "--lang", "regional"],
+        &["preview", "--ascii", "--plain"],
+        &["preview", "--ascii", "--ascii"],
+        &["preview", "--no-color", "--no-color"],
+        &["preview", "--pet", "bunny", "--figure", "hejkal"],
+        &["preview", "--figure", "hejkal", "--pet", "bunny"],
+        // Unknown, positional, missing-value, and flag-as-value forms.
+        &["preview", "--bogus"],
+        &["preview", "bunny"],
+        &["preview", "--pet"],
+        &["preview", "--figure"],
+        &["preview", "--figure", "--mode", "care"],
+        &["preview", "--mode", "--ascii"],
+        &["preview", "--pet", "dragon"],
+        &["preview", "--mode", "serene"],
+        &["preview", "--lang", "en-US"],
+        // Signal discipline: reason is mandatory, exact, and non-blank.
+        &["signal"],
+        &["signal", "high"],
+        &["signal", "high", "--reason"],
+        &["signal", "high", "--reason", "   "],
+        &["signal", "caution", "--reason", "x", "extra"],
+        &["signal", "clear", "--reason", "x"],
+        &["signal", "bogus", "--reason", "x"],
+        &["signal", "high", "reason", "x"],
+        // One-value and no-argument commands reject extras.
+        &["mode"],
+        &["mode", "flow", "extra"],
+        &["mode", "bogus"],
+        &["care"],
+        &["care", "yes"],
+        &["care", "on", "extra"],
+        &["status", "extra"],
+        &["enable", "extra"],
+        &["disable", "extra"],
+        &["config"],
+        &["config", "bogus"],
+        &["config", "show", "extra"],
+        &["figures", "show"],
+        &["figures", "show", "hejkal", "extra"],
+        &["figures", "bogus"],
+        &["figures", "show", "no-such-figure"],
+        &["bogus-command"],
+        // Option-only generators: flag-as-value must not become a
+        // path, and missing/duplicate/unknown options write nothing.
+        &["stickers", "--out", "--figure"],
+        &["stickers", "--out"],
+        &["stickers", "positional"],
+        &["desktop", "--figure", "empty-chair", "--out", "--lang"],
+        &["desktop", "--out", "page.html"],
+        &["desktop", "--figure", "empty-chair"],
+    ];
+    for args in malformed {
+        let output = run_in(&directory, &config, args);
+        assert!(
+            !output.status.success(),
+            "malformed arguments silently accepted: {args:?}"
+        );
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "malformed arguments must exit 2, not panic: {args:?}"
+        );
+        assert!(
+            !stderr(&output).contains("panicked"),
+            "malformed arguments panicked: {args:?}"
+        );
+        assert!(!state.exists(), "malformed arguments wrote state: {args:?}");
+    }
+    // Nothing was written into the working directory either: no
+    // directory or file named after a flag-as-value.
+    let written: Vec<_> = fs::read_dir(&directory)
+        .expect("read sandbox")
+        .map(|entry| entry.expect("sandbox entry").file_name())
+        .collect();
+    assert!(
+        written.is_empty(),
+        "malformed arguments wrote files: {written:?}"
+    );
+    fs::remove_dir_all(directory).expect("remove isolated test sandbox");
+}
+
+#[test]
+fn malformed_config_and_state_files_fail_closed_via_cli() {
+    let (directory, config) = sandbox();
+    fs::write(&config, "care_plain_text = true\ncare_plain_text = false\n")
+        .expect("write malformed config");
+    let output = run(&config, &["status"]);
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("duplicate key"));
+
+    fs::write(&config, "enabled = true\n").expect("write valid config");
+    let state = directory.join("config.state");
+    for malformed_state in [
+        "risk = high\n",
+        "care = true\ncare = false\n",
+        "risk = clear\nreason = Review this\n",
+        "risk = caution\nreason = bad\\escape\n",
+    ] {
+        fs::write(&state, malformed_state).expect("write malformed state");
+        let output = run(&config, &["status"]);
+        assert!(
+            !output.status.success(),
+            "malformed state silently accepted: {malformed_state:?}"
+        );
+        // The malformed file is left exactly as found: no silent
+        // repair, no cleared warning.
+        assert_eq!(
+            fs::read_to_string(&state).expect("read state back"),
+            malformed_state
+        );
+    }
+    fs::remove_dir_all(directory).expect("remove isolated test sandbox");
+}
+
+/// Deterministic fuzz-style argument vectors: a seeded generator
+/// assembles token sequences from the command vocabulary. Every run
+/// must exit 0 or 2 and never panic, whatever it assembles. Output
+/// generators (`stickers`, `desktop`, `config init`) are excluded so
+/// a random success can only touch the sandbox state file.
+#[test]
+fn seeded_random_argument_vectors_never_panic() {
+    const TOKENS: &[&str] = &[
+        "preview",
+        "status",
+        "mode",
+        "care",
+        "signal",
+        "clear",
+        "high",
+        "caution",
+        "--reason",
+        "Review this",
+        "on",
+        "off",
+        "serenity",
+        "flow",
+        "vigilance",
+        "--pet",
+        "bunny",
+        "puff",
+        "--figure",
+        "hejkal",
+        "--mode",
+        "--lang",
+        "local",
+        "--ascii",
+        "--plain",
+        "--unicode",
+        "--no-color",
+        "enable",
+        "disable",
+        "figures",
+        "show",
+        "bogus",
+        "--bogus",
+        "",
+    ];
+    let (directory, config) = sandbox();
+    // Seeded xorshift64*, fixed so failures reproduce exactly.
+    let mut state: u64 = 0x0D05_0010;
+    let mut next = move || {
+        state ^= state >> 12;
+        state ^= state << 25;
+        state ^= state >> 27;
+        state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    };
+    for _ in 0..160 {
+        let length = usize::try_from(next() % 6).expect("length fits");
+        let args: Vec<&str> = (0..length)
+            .map(|_| TOKENS[usize::try_from(next() % TOKENS.len() as u64).expect("index fits")])
+            .collect();
+        let output = run_in(&directory, &config, &args);
+        assert!(
+            matches!(output.status.code(), Some(0 | 2)),
+            "argument vector {args:?} exited with {:?}",
+            output.status.code()
+        );
+        assert!(
+            !stderr(&output).contains("panicked"),
+            "argument vector {args:?} panicked"
+        );
+    }
+    fs::remove_dir_all(directory).expect("remove isolated test sandbox");
+}
+
+#[test]
+fn valid_preview_options_still_parse() {
+    let (directory, config) = sandbox();
+    let preview = run(
+        &config,
+        &[
+            "preview",
+            "--pet",
+            "puff",
+            "--mode",
+            "flow",
+            "--lang",
+            "local",
+            "--ascii",
+            "--no-color",
+        ],
+    );
+    assert!(preview.status.success(), "{}", stderr(&preview));
+    let figure = run(
+        &config,
+        &["preview", "--figure", "hejkal", "--mode", "vigilance"],
+    );
+    assert!(figure.status.success(), "{}", stderr(&figure));
+    // The signal reason is free text: a leading `--` there is the
+    // reason itself, not a missing value.
+    let signal = run(
+        &config,
+        &["signal", "high", "--reason", "--check this first"],
+    );
+    assert!(signal.status.success(), "{}", stderr(&signal));
+    assert!(stdout(&signal).contains("--check this first"));
+    fs::remove_dir_all(directory).expect("remove isolated test sandbox");
+}

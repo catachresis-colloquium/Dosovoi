@@ -249,52 +249,106 @@ struct Preview {
     language: LanguageChoice,
 }
 
+/// The value after an option flag. A following `--flag` is a missing
+/// value, not a value: `--out --figure` must not create a directory
+/// named `--figure`. Free-text values (the signal reason) do not use
+/// this helper.
+fn option_argument<'a>(args: &'a [String], index: usize, flag: &str) -> Result<&'a str, CliError> {
+    match args.get(index + 1) {
+        Some(value) if !value.starts_with("--") => Ok(value),
+        _ => Err(CliError(format!("{flag} requires a value"))),
+    }
+}
+
 fn preview_options(args: &[String], config: &Config) -> Result<Preview, CliError> {
     let mut options = PresentationOptions::from_config(config);
     let mut mode = None;
     let mut figure = config.figure.clone();
     let mut language = config.language;
+    // Duplicate or conflicting options fail closed, as in the
+    // option-only generators: a repeated flag must not silently
+    // override the mascot, figure, mode, language, or style named
+    // before it.
+    let mut seen_pet = false;
+    let mut seen_figure = false;
+    let mut seen_lang = false;
+    let mut seen_style = false;
+    let mut seen_no_color = false;
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
             "--pet" => {
-                index += 1;
-                options.mascot = args
-                    .get(index)
-                    .ok_or_else(|| CliError("--pet requires a value".into()))?
+                if seen_pet {
+                    return Err(CliError("duplicate preview option --pet".into()));
+                }
+                if seen_figure {
+                    return Err(CliError(
+                        "preview takes either --pet or --figure, not both".into(),
+                    ));
+                }
+                seen_pet = true;
+                options.mascot = option_argument(args, index, "--pet")?
                     .parse()
                     .map_err(display_error)?;
                 figure = None;
+                index += 1;
             }
             "--figure" => {
+                if seen_figure {
+                    return Err(CliError("duplicate preview option --figure".into()));
+                }
+                if seen_pet {
+                    return Err(CliError(
+                        "preview takes either --pet or --figure, not both".into(),
+                    ));
+                }
+                seen_figure = true;
+                figure = Some(option_argument(args, index, "--figure")?.to_owned());
                 index += 1;
-                figure = Some(
-                    args.get(index)
-                        .ok_or_else(|| CliError("--figure requires a value".into()))?
-                        .clone(),
-                );
             }
             "--lang" => {
-                index += 1;
-                language = args
-                    .get(index)
-                    .ok_or_else(|| CliError("--lang requires a value".into()))?
+                if seen_lang {
+                    return Err(CliError("duplicate preview option --lang".into()));
+                }
+                seen_lang = true;
+                language = option_argument(args, index, "--lang")?
                     .parse()
                     .map_err(display_error)?;
+                index += 1;
             }
             "--mode" => {
-                index += 1;
+                if mode.is_some() {
+                    return Err(CliError("duplicate preview option --mode".into()));
+                }
                 mode = Some(
-                    args.get(index)
-                        .ok_or_else(|| CliError("--mode requires a value".into()))?
+                    option_argument(args, index, "--mode")?
                         .parse()
                         .map_err(display_error)?,
                 );
+                index += 1;
             }
-            "--ascii" => options.style = RenderStyle::Ascii,
-            "--unicode" => options.style = RenderStyle::Unicode,
-            "--plain" => options.style = RenderStyle::Plain,
-            "--no-color" => options.color = false,
+            "--ascii" | "--unicode" | "--plain" => {
+                if seen_style {
+                    return Err(CliError(
+                        "duplicate preview style option; choose one of \
+                         --ascii, --unicode, --plain"
+                            .into(),
+                    ));
+                }
+                seen_style = true;
+                options.style = match args[index].as_str() {
+                    "--unicode" => RenderStyle::Unicode,
+                    "--plain" => RenderStyle::Plain,
+                    _ => RenderStyle::Ascii,
+                };
+            }
+            "--no-color" => {
+                if seen_no_color {
+                    return Err(CliError("duplicate preview option --no-color".into()));
+                }
+                seen_no_color = true;
+                options.color = false;
+            }
             other => return Err(CliError(format!("unknown preview option {other:?}"))),
         }
         index += 1;
@@ -401,6 +455,9 @@ fn option_value<'a>(args: &'a [String], flag: &str) -> Result<Option<&'a str>, C
     let mut index = 0;
     while index < args.len() {
         if args[index] == flag {
+            if found.is_some() {
+                return Err(CliError(format!("duplicate option {flag}")));
+            }
             found = Some(
                 args.get(index + 1)
                     .ok_or_else(|| CliError(format!("{flag} requires a value")))?
@@ -413,7 +470,25 @@ fn option_value<'a>(args: &'a [String], flag: &str) -> Result<Option<&'a str>, C
     Ok(found)
 }
 
+/// Fail closed on unknown or positional arguments in option-only commands,
+/// so a mistyped flag cannot silently change what a shell generates.
+fn validate_options(args: &[String], allowed: &[&str]) -> Result<(), CliError> {
+    let mut index = 0;
+    while index < args.len() {
+        let flag = args[index].as_str();
+        if !allowed.contains(&flag) {
+            return Err(CliError(format!("unknown option {flag:?}")));
+        }
+        // A following `--flag` is a missing value, not a path or id:
+        // `--out --figure` must fail before writing anything.
+        option_argument(args, index, flag)?;
+        index += 2;
+    }
+    Ok(())
+}
+
 fn stickers_command(args: &[String], state: &AppState) -> Result<(), CliError> {
+    validate_options(args, &["--out", "--figure", "--lang"])?;
     let out = option_value(args, "--out")?
         .ok_or_else(|| CliError("stickers requires --out DIR".into()))?;
     let language: LanguageChoice = option_value(args, "--lang")?
@@ -474,6 +549,7 @@ fn stickers_command(args: &[String], state: &AppState) -> Result<(), CliError> {
 }
 
 fn desktop_command(args: &[String], state: &AppState) -> Result<(), CliError> {
+    validate_options(args, &["--figure", "--out", "--mode", "--lang"])?;
     let figure_id = option_value(args, "--figure")?
         .ok_or_else(|| CliError("desktop requires --figure FIGURE".into()))?;
     let out = option_value(args, "--out")?

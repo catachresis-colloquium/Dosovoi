@@ -79,3 +79,8 @@ fn rendering_is_deterministic_and_plain_fallback_has_status_text() {
     assert!(first.contains("Mascot status: Puff mascot"));
     assert!(!first.contains('\u{1b}'));
 }
+
+#[test]
+fn duplicate_configuration_keys_fail_closed() {
+    assert!(Config::parse("care_plain_text = true\ncare_plain_text = false\n").is_err());
+}

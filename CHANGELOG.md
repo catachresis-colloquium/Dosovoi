@@ -2,6 +2,21 @@
 
 # Changelog
 
+## Unreleased, towards v1
+
+- Strict fail-closed parsing: duplicate configuration and state keys fail
+  with line numbers; `stickers` and `desktop` reject unknown, positional
+  and duplicate options before writing. Tests 38/38. See
+  `docs/v1-roadmap.md`. Version remains 0.5.0 until reviewers and Jonathan
+  say v1.
+- Fuzz-style malformed-input tests (seeded, deterministic, no new
+  dependencies) over configuration, persisted state, figure packs and
+  CLI arguments. Fixes for the silent accepts they found: empty
+  `figure =`, reason/source recorded with cleared risk, duplicate
+  figure-pack keys overriding tier/scopes, duplicate or conflicting
+  `preview` options, and flag-as-value in `preview`, `stickers` and
+  `desktop`. No panics found. Tests 52/52. Version remains 0.5.0.
+
 ## 0.5.0 private preview (unreleased, for reviewers)
 
 Fast-track gathering of the 0.2 to 0.5 gates into one reviewable whole.
