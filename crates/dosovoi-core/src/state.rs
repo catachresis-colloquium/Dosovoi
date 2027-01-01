@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use crate::{Config, Mode, ParseValueError, RiskLevel, RiskSignal, SignalSource};
-use std::{fmt, str::FromStr};
+use std::{collections::BTreeSet, fmt, str::FromStr};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppState {
@@ -76,12 +76,16 @@ impl AppState {
     ///
     /// # Errors
     ///
-    /// Returns [`StateError`] for malformed lines, unknown keys, invalid
-    /// values, or caution/high risk without a non-empty reason.
+    /// Returns [`StateError`] for malformed lines, unknown or duplicate
+    /// keys, invalid values, caution/high risk without a non-empty
+    /// reason, or a reason/source recorded with cleared risk.
     pub fn parse(input: &str, config: &Config) -> Result<Self, StateError> {
         let mut state = Self::from_config(config);
         let mut reason = None;
+        let mut reason_line = 0;
         let mut source = None;
+        let mut source_line = 0;
+        let mut seen = BTreeSet::new();
         for (index, raw_line) in input.lines().enumerate() {
             let line_number = index + 1;
             let line = raw_line.trim();
@@ -93,20 +97,50 @@ impl AppState {
                 .ok_or(StateError::InvalidLine(line_number))?;
             let key = key.trim();
             let value = value.trim();
+            if !seen.insert(key.to_owned()) {
+                return Err(StateError::InvalidValue {
+                    line: line_number,
+                    message: format!("duplicate key {key:?}"),
+                });
+            }
             match key {
                 "enabled" => state.enabled = parse_bool(value, line_number)?,
                 "mode" => state.mode = parse_value(value, line_number)?,
                 "care" => state.care = parse_bool(value, line_number)?,
                 "risk" => state.risk.level = parse_value(value, line_number)?,
-                "reason" => reason = Some(unescape(value, line_number)?),
+                "reason" => {
+                    reason = Some(unescape(value, line_number)?);
+                    reason_line = line_number;
+                }
                 "source" if value.is_empty() => source = None,
-                "source" => source = Some(parse_value(value, line_number)?),
+                "source" => {
+                    source = Some(parse_value(value, line_number)?);
+                    source_line = line_number;
+                }
                 _ => {
                     return Err(StateError::UnknownKey {
                         line: line_number,
                         key: key.to_owned(),
                     });
                 }
+            }
+        }
+        // A reason or source alongside cleared risk is inconsistent
+        // persisted state. Fail closed instead of silently dropping
+        // the signal record; the empty lines serialize() writes for
+        // a cleared signal remain valid.
+        if state.risk.level == RiskLevel::None {
+            if reason.as_deref().is_some_and(|value| !value.is_empty()) {
+                return Err(StateError::InvalidValue {
+                    line: reason_line,
+                    message: "reason without a caution/high risk signal".to_owned(),
+                });
+            }
+            if source.is_some() {
+                return Err(StateError::InvalidValue {
+                    line: source_line,
+                    message: "source without a caution/high risk signal".to_owned(),
+                });
             }
         }
         state.risk = RiskSignal::new(state.risk.level, reason).map_err(|error| {
@@ -197,6 +231,13 @@ mod tests {
                 .expect("valid signal"),
         };
         assert_eq!(AppState::parse(&state.serialize(), &config).unwrap(), state);
+    }
+
+    #[test]
+    fn duplicate_state_keys_fail_closed() {
+        let config = Config::default();
+        let duplicate = "care = true\ncare = false\n";
+        assert!(AppState::parse(duplicate, &config).is_err());
     }
 
     #[test]
